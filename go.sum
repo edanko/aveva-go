@@ -1,5 +1,5 @@
-github.com/edanko/dxf v1.0.1 h1:u4xw2zrIV3CbCKcMUWAJ7JcaL+cQGyGvEjb05bZbCDs=
-github.com/edanko/dxf v1.0.1/go.mod h1:bjOBl/BqajlPtmTUk9LaY/G7XXw/KqdfIus/eKsNUno=
+github.com/edanko/dxf v1.0.2 h1:lQccqqUmHGn2q2C0aJyp3tRRKK4fgL1y/8VIZO7jOUc=
+github.com/edanko/dxf v1.0.2/go.mod h1:bjOBl/BqajlPtmTUk9LaY/G7XXw/KqdfIus/eKsNUno=
 github.com/samber/lo v1.53.0 h1:t975lj2py4kJPQ6haz1QMgtId2gtmfktACxIXArw3HM=
 github.com/samber/lo v1.53.0/go.mod h1:4+MXEGsJzbKGaUEQFKBq2xtfuznW9oz/WrgyzMzRoM0=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
