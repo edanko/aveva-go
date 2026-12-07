@@ -3,7 +3,7 @@ module github.com/edanko/aveva-go
 go 1.27.0
 
 require (
-	github.com/edanko/dxf v1.0.1
+	github.com/edanko/dxf v1.0.2
 	github.com/samber/lo v1.53.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/sync v0.25.0
