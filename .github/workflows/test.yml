@@ -25,6 +25,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          # "1.27" must resolve past the runner toolcache (e.g. cached 1.27.4):
+          # go.mod pins the latest 1.27.x patch and GOTOOLCHAIN=local cannot upgrade.
+          check-latest: true
 
       - name: Verify modules
         run: |
