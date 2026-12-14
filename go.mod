@@ -1,6 +1,6 @@
 module github.com/edanko/aveva-go
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/edanko/dxf v1.0.1

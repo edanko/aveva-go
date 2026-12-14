@@ -49,10 +49,20 @@
       "automerge": true
     },
     {
-      "description": "The go directive is tied to the toolchain, not a library",
+      "description": "Go toolchain patches (e.g. stdlib security fixes) automerge; minors need review",
       "matchManagers": ["gomod"],
       "matchDepNames": ["go"],
-      "enabled": false
+      "matchUpdateTypes": ["patch"],
+      "groupName": "go toolchain patch",
+      "automerge": true
+    },
+    {
+      "description": "Go toolchain minor/major bumps need a human: language may change",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchUpdateTypes": ["minor", "major"],
+      "automerge": false,
+      "labels": ["dependencies", "major"]
     }
   ],
   "lockFileMaintenance": {
