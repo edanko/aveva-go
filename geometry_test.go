@@ -1,7 +1,9 @@
 package gen
 
 import (
+	"bufio"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -277,4 +279,262 @@ func TestContourBulgesLengthMatchesVertices(t *testing.T) {
 
 	// The trailing bulge closes the loop and must be zero.
 	require.Zero(t, c.Bulges()[len(c.Bulges())-1])
+}
+
+func TestArcMidPointAcrossBranchCut(t *testing.T) {
+	t.Parallel()
+
+	center := Point{}
+	radius := 10.0
+
+	pointAt := func(deg float64) *Point {
+		return &Point{
+			X: radius * math.Cos(ToRad(deg)),
+			Y: radius * math.Sin(ToRad(deg)),
+		}
+	}
+
+	tests := []struct {
+		name         string
+		from, to     float64
+		wantX, wantY float64
+	}{
+		{
+			name: "across negative X axis",
+			from: 170, to: -170,
+			wantX: -radius, wantY: 0,
+		},
+		{
+			name: "across negative X axis the other way",
+			from: -170, to: 170,
+			wantX: -radius, wantY: 0,
+		},
+		{
+			name: "across positive X axis",
+			from: 10, to: -10,
+			wantX: radius, wantY: 0,
+		},
+		{
+			name: "quarter arc",
+			from: 0, to: 90,
+			wantX: radius * math.Sqrt2 / 2, wantY: radius * math.Sqrt2 / 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gotX, gotY := ArcMidPoint(pointAt(tt.from), pointAt(tt.to), &center, radius)
+			require.InDelta(t, tt.wantX, gotX, epsilon)
+			require.InDelta(t, tt.wantY, gotY, epsilon)
+			require.InDelta(t, radius, math.Hypot(gotX, gotY), epsilon,
+				"the midpoint must lie on the circle")
+		})
+	}
+}
+
+func TestSegmentMidPointFollowsSweepDirection(t *testing.T) {
+	t.Parallel()
+
+	center := Point{}
+
+	tests := []struct {
+		name         string
+		seg          Segment
+		wantX, wantY float64
+	}{
+		{
+			name: "counter-clockwise semicircle",
+			seg: Segment{
+				Start: &Point{X: 1, Y: 0}, End: &Point{X: -1, Y: 0},
+				Origin: &center, Radius: 1, Sweep: math.Pi, Amp: 1,
+			},
+			wantX: 0, wantY: 1,
+		},
+		{
+			name: "clockwise semicircle",
+			seg: Segment{
+				Start: &Point{X: 1, Y: 0}, End: &Point{X: -1, Y: 0},
+				Origin: &center, Radius: 1, Sweep: math.Pi, Amp: -1,
+			},
+			wantX: 0, wantY: -1,
+		},
+		{
+			name: "major arc uses the full sweep",
+			seg: Segment{
+				Start: &Point{X: 1, Y: 0}, End: &Point{X: 0, Y: -1},
+				Origin: &center, Radius: 1, Sweep: 3 * math.Pi / 2, Amp: 1,
+			},
+			wantX: -math.Sqrt2 / 2, wantY: math.Sqrt2 / 2,
+		},
+		{
+			name: "zero sweep falls back to the minor arc",
+			seg: Segment{
+				Start: &Point{X: 1, Y: 0}, End: &Point{X: 0, Y: 1},
+				Origin: &center, Radius: 1,
+			},
+			wantX: math.Sqrt2 / 2, wantY: math.Sqrt2 / 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gotX, gotY := SegmentMidPoint(&tt.seg)
+			require.InDelta(t, tt.wantX, gotX, epsilon)
+			require.InDelta(t, tt.wantY, gotY, epsilon)
+		})
+	}
+}
+
+// squareSegments builds a closed 10x10 square. The outline is counter-clockwise
+// unless clockwise is set. withOrigin reproduces contours parsed before straight
+// segments stopped carrying a zero origin.
+func squareSegments(clockwise, withOrigin bool) []*Segment {
+	points := []Point{{X: 0, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 10}, {X: 0, Y: 10}}
+	if clockwise {
+		points = []Point{{X: 0, Y: 0}, {X: 0, Y: 10}, {X: 10, Y: 10}, {X: 10, Y: 0}}
+	}
+
+	segments := make([]*Segment, 0, len(points))
+	for i := range points {
+		start := points[i]
+		end := points[(i+1)%len(points)]
+
+		seg := &Segment{Start: &start, End: &end}
+		if withOrigin {
+			seg.Origin = &Point{}
+		}
+		segments = append(segments, seg)
+	}
+
+	return segments
+}
+
+func TestContourIsClockwise(t *testing.T) {
+	t.Parallel()
+
+	semicircle := func(amp float64) Contour {
+		return Contour{Segments: []*Segment{
+			{
+				Start: &Point{X: 1, Y: 0}, End: &Point{X: -1, Y: 0},
+				Origin: &Point{}, Radius: 1, Sweep: math.Pi, Amp: amp,
+			},
+			{Start: &Point{X: -1, Y: 0}, End: &Point{X: 1, Y: 0}},
+		}}
+	}
+
+	fullCircle := func(amp float64) Contour {
+		return Contour{Segments: []*Segment{{
+			Start: &Point{X: 1, Y: 0}, End: &Point{X: 1, Y: 0},
+			Origin: &Point{}, Radius: 1, Sweep: 2 * math.Pi, Amp: amp,
+		}}}
+	}
+
+	tests := []struct {
+		name    string
+		contour Contour
+		want    bool
+	}{
+		{
+			name:    "clockwise square with nil origin",
+			contour: Contour{Segments: squareSegments(true, false)},
+			want:    true,
+		},
+		{
+			name:    "counter-clockwise square with nil origin",
+			contour: Contour{Segments: squareSegments(false, false)},
+			want:    false,
+		},
+		{
+			name:    "clockwise square with zero origin",
+			contour: Contour{Segments: squareSegments(true, true)},
+			want:    true,
+		},
+		{
+			name:    "counter-clockwise square with zero origin",
+			contour: Contour{Segments: squareSegments(false, true)},
+			want:    false,
+		},
+		{
+			name:    "counter-clockwise half disc",
+			contour: semicircle(1),
+			want:    false,
+		},
+		{
+			name:    "clockwise half disc",
+			contour: semicircle(-1),
+			want:    true,
+		},
+		{
+			name:    "counter-clockwise full circle",
+			contour: fullCircle(1),
+			want:    false,
+		},
+		{
+			name:    "clockwise full circle",
+			contour: fullCircle(-1),
+			want:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			require.Equal(t, tt.want, tt.contour.IsClockwise())
+		})
+	}
+}
+
+func TestContourIsClockwiseToleratesMissingPoints(t *testing.T) {
+	t.Parallel()
+
+	c := Contour{Segments: []*Segment{
+		nil,
+		{Start: nil, End: &Point{X: 1}},
+		{Start: &Point{Y: 1}, End: nil},
+	}}
+
+	require.False(t, c.IsClockwise())
+}
+
+func TestReadContourOriginOnlyForArcs(t *testing.T) {
+	t.Parallel()
+
+	in := strings.Join([]string{
+		"NO_OF_SEG=2",
+		"START_U=0",
+		"START_V=0",
+		"AMP_U=0",
+		"AMP_V=0",
+		"AMP=0",
+		"RADIUS=0",
+		"SWEEP=0",
+		"ORIGIN_U=0",
+		"ORIGIN_V=0",
+		"U=10",
+		"V=0",
+		"AMP_U=0",
+		"AMP_V=0",
+		"AMP=1",
+		"RADIUS=5",
+		"SWEEP=3.14159",
+		"ORIGIN_U=10",
+		"ORIGIN_V=5",
+		"U=10",
+		"V=10",
+		"END_OF_CONTOUR",
+	}, "\r\n")
+
+	contour, err := readContour(bufio.NewScanner(strings.NewReader(in)))
+	require.NoError(t, err)
+	require.Len(t, contour.Segments, 2)
+
+	require.Nil(t, contour.Segments[0].Origin, "a straight segment has no arc centre")
+	require.NotNil(t, contour.Segments[1].Origin, "an arc keeps its centre")
+	require.Equal(t, 10.0, contour.Segments[1].Origin.X)
+	require.Equal(t, 5.0, contour.Segments[1].Origin.Y)
 }
