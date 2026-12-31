@@ -59,17 +59,27 @@ func (c Contour) IsClockwise() bool {
 		return false
 	}
 
-	sum := 0.0
+	// Twice the signed area: positive is counter-clockwise, negative clockwise.
+	// A straight segment contributes the shoelace term of its own endpoints; an
+	// arc adds the circular segment between its chord and the arc, r²(θ − sin θ).
+	// The arc term keeps the sign exact when the endpoints coincide (a closed
+	// full-circle contour) and for arcs that are not the minor one.
+	twiceArea := 0.0
 
 	for _, s := range c.Segments {
-		if s.Origin == nil || s.End == nil {
+		if s == nil || s.Start == nil || s.End == nil {
 			continue
 		}
 
-		sum += (s.End.X - s.Origin.X) * (s.End.Y + s.Origin.Y)
+		twiceArea += s.Start.X*s.End.Y - s.End.X*s.Start.Y
+
+		if s.Radius != 0 {
+			theta := s.signedSweep()
+			twiceArea += s.Radius * s.Radius * (theta - math.Sin(theta))
+		}
 	}
 
-	return sum > 0
+	return twiceArea < 0
 }
 
 // for profile segment used only amp*, sweep, u and v.
@@ -94,15 +104,22 @@ func (s Segment) Length() float64 {
 
 func (s Segment) Bulge() float64 {
 	if s.Radius != 0 {
-		bulge := math.Tan(s.Sweep / 4)
-
-		if s.Amp < 0 {
-			return -bulge
-		}
-		return bulge
+		return math.Tan(s.signedSweep() / 4)
 	}
 
 	return 0
+}
+
+// signedSweep returns the sweep in radians with the direction of travel:
+// positive counter-clockwise, negative clockwise. The shipped plate files store
+// a non-negative SWEEP and put the direction in the sign of AMP; a negative
+// SWEEP is honoured too, so both signs contribute as Bulge already assumes.
+func (s Segment) signedSweep() float64 {
+	if s.Amp < 0 {
+		return -s.Sweep
+	}
+
+	return s.Sweep
 }
 
 func (c *Contour) invert() {
@@ -268,8 +285,14 @@ next:
 		}
 
 		if segmentFinished {
-			seg.Origin = origin
 			seg.End = end
+
+			// Origin is the arc centre; a straight segment has none. Leaving it
+			// nil instead of a zero Point matches manually built contours and
+			// keeps callers from mistaking the origin for the start point.
+			if seg.Radius != 0 {
+				seg.Origin = origin
+			}
 
 			// Give the segment its own points instead of aliasing the previous
 			// segment's End. Aliasing made mutating one segment silently change
